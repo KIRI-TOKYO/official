@@ -24,6 +24,7 @@ if AUDIO:
                          capture_output=True, check=True).stdout
     au = np.frombuffer(pcm, np.int16).astype(np.float32) / 32768
     n = len(au) // 160                       # 10ミリ秒ごとの音の大きさ
+    NF = n
     db = 20 * np.log10(np.sqrt((au[:n*160].reshape(n, 160) ** 2).mean(1)) + 1e-9)
     on = db > db.max() - 38                  # 一番大きい声より38dB以上小さければ無音
     # 0.08秒以上の無音のあとに、0.05秒以上声が続く所＝話し始め
@@ -49,15 +50,18 @@ def onset_after(s, upto=0.6):
     return next((x for x in onsets if s - 0.05 < x <= s + upto), None)
 
 # 台本でひらがなにした言葉を、文字起こし側もひらがなにして時間合わせできるようにする
-ALIASES = {'可愛': 'かわい', '子供': '子ども', 'カミ': '紙', 'はぁー': 'へー', 'ふぅぅぅぅぅぅ': 'うーん', 'えっ': 'え'}
+ALIASES = {'可愛': 'かわい', '子供': '子ども', 'カミ': '紙', 'はぁー': 'へー', 'ふぅぅぅぅぅぅ': 'うーん', 'えっ': 'え', '人参': 'にんじん', '東京駅': '東京行き', '登る': '上る', '他に': 'ほかに'}
 def ALIAS(s):
     for k, v in ALIASES.items(): s = s.replace(k, v)
     return s
+# align.py（強制アラインメント）の時間は正確なので、音で出始めをずらさない
+# （「ちょっと」の「ち」のような小さい音を無音とまちがえて遅らせてしまうため）
+ALIGNED = any(seg.get('aligned') for jp in jsons for seg in json.load(open(jp)))
 chars = []
 for jp in jsons:
     for seg in json.load(open(jp)):
         # Whisperは間（ま）のあとのまとまりを、まるごと0.3〜0.5秒早く記録しがち → 実際の話し始めに合わせてずらす
-        o = onset_after(seg['start']) if seg['words'] else None
+        o = onset_after(seg['start']) if seg['words'] and silent_at(seg['start']) and not ALIGNED else None
         shift = (o - seg['start']) if o is not None and o > seg['start'] else 0.0
         for w in seg['words']:
             w = dict(w, s=w['s'] + shift, e=w['e'] + shift)
@@ -125,7 +129,9 @@ sp = [items[i] for i in speech]
 for k, it in enumerate(sp):
     nxt = sp[k+1]['s'] if k + 1 < len(sp) else 1e9
     # 出始めの時点がまだ無音（話の途中の間）なら、少し遠くまで話し始めを探す
-    o = onset_after(it['s'], 1.2 if silent_at(it['s']) else 0.6)
+    # 出始めの時点ですでに声が出ているなら動かさない（話の途中の息つぎを「間」とまちがえて遅らせてしまった）
+    if ALIGNED or not silent_at(it['s']): continue
+    o = onset_after(it['s'], 1.2)
     if o is not None and o < nxt - 0.2 and o < it['e']: it['s'] = o
 
 def next_speech_start(i):
@@ -133,10 +139,19 @@ def next_speech_start(i):
         if 's' in items[j] and items[j]['kind'] not in ('B+','B-'): return items[j]['s']
     return None
 
+# 文字起こしの言葉の終わりより実際の声が長く続いていたら、声が終わる所まで延ばす（「ありがとうございます」が一瞬で消えた）
+def voice_end(e, nxt=None):
+    if not AUDIO: return e
+    j = int(e * 100)
+    while j < NF and on[j:j+25].any(): j += 1          # 0.25秒より短い途切れは、声が続いているとみなす
+    end = max(e, j / 100)
+    if nxt is not None: end = min(end, nxt - 0.4)
+    return max(e, min(end, e + 2.0))
+
 # 表示の終わり：次のセリフの頭まで（GAP秒以上あいたら消す）
 for i in speech:
     it = items[i]; n = next_speech_start(i)
-    it['end'] = n if (n is not None and n - it['e'] < GAP) else it['e'] + 0.3
+    it['end'] = n if (n is not None and n - it['e'] < GAP) else voice_end(it['e'], n) + 0.3
 
 # キーワード(B)の期間と、胸元(C)の積み重ね
 caps = {'A': [], 'B': [], 'CY': [], 'CK': [], 'D': [], 'H': [], 'S': []}
@@ -168,23 +183,27 @@ for i, it in enumerate(items):
             caps[k].append({'s': it['s'], 'e': it['end'], 'lines': it['lines'], 'text': it['text'],
                             'voice_e': it['e']})   # 声の終わり（元の時間。確認用）
 
-# 短すぎて読めないテロップ（「じゃあ」など）は、前のテロップから時間をもらって0.5秒は出す。
-# 前から足りなければ、次のテロップの出始めを最大0.3秒遅らせる
+# 短すぎて読めないテロップ（「じゃあ」など）は0.5秒は出す。
+# 声より早く出すのはよくないので、まず次のテロップの出始めを最大0.3秒遅らせ、
+# それでも足りなければ前のテロップから最大0.1秒だけもらう
 MIN_SHOW = 0.5
 for k in caps:
     lst = caps[k]
     for i, cur in enumerate(lst):
         lack = MIN_SHOW - (cur['e'] - cur['s'])
         if lack <= 0: continue
+        nxt = lst[i+1] if i + 1 < len(lst) else None
+        if nxt and abs(nxt['s'] - cur['e']) < 0.01:
+            take = min(lack, 0.3, max(0, nxt['e'] - nxt['s'] - 1.0))
+            cur['e'] += take; nxt['s'] = cur['e']; lack -= take
+        elif not nxt or nxt['s'] - cur['e'] > 0.01:   # 後ろが空いていれば、そのまま延ばす
+            room = (nxt['s'] - cur['e']) if nxt else lack
+            take = min(lack, room); cur['e'] += take; lack -= take
         prev = lst[i-1] if i > 0 else None
         # 横動画（--gap が1秒より長い）は話し始めに正確に合わせたいので、出始めを前にずらさない
-        if GAP <= 1.0 and prev and abs(prev['e'] - cur['s']) < 0.01:
-            take = min(lack, max(0, prev['e'] - prev['s'] - 1.0))
-            cur['s'] -= take; prev['e'] = cur['s']; lack -= take
-        nxt = lst[i+1] if i + 1 < len(lst) else None
-        if lack > 0 and nxt and abs(nxt['s'] - cur['e']) < 0.01:
-            take = min(lack, 0.3, max(0, nxt['e'] - nxt['s'] - 1.0))
-            cur['e'] += take; nxt['s'] = cur['e']
+        if GAP <= 1.0 and lack > 0 and prev and abs(prev['e'] - cur['s']) < 0.01:
+            take = min(lack, 0.1, max(0, prev['e'] - prev['s'] - 1.0))
+            cur['s'] -= take; prev['e'] = cur['s']
 
 # 文字起こしの時間は実際の声より少し早く出るので、全体を遅らせる（依頼者の確認で0.1秒）
 DELAY = 0.1
