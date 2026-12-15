@@ -210,6 +210,12 @@ DELAY = 0.1
 for k in caps:
     for c in caps[k]: c['s'] = c['s'] / SPEED + DELAY; c['e'] = c['e'] / SPEED + DELAY
 
+# テロップの終わりを少し早める（依頼者の希望：長すぎるとCapCutでの編集で困る。0.2秒ずつ短く）
+# ただし0.5秒より短くはしない
+END_TRIM = 0.2
+for k in caps:
+    for c in caps[k]: c['e'] = max(c['s'] + 0.5, c['e'] - END_TRIM) if c['e'] - c['s'] > 0.5 else c['e']
+
 def ts(t):
     ms = int(round(t*1000)); return f"{ms//3600000:02d}:{ms//60000%60:02d}:{ms//1000%60:02d},{ms%1000:03d}"
 def write_srt(path, entries):
