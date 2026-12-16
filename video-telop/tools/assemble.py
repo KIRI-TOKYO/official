@@ -2,7 +2,9 @@
 # 使い方: python3 assemble.py 出力.mp4 クリップ1 クリップ2 ... [--pause 0.6] [--edge 0.15]
 #   --edge : クリップの最初と最後に残す無音（秒）。クリップのつなぎ目の間は、前後合わせて約0.3秒になる
 #   --pause: 話の途中の間がこれより長ければ、この長さまで詰める（秒）
+#   --swipe 4 : 4本目のクリップのあとに左スワイプ（0.5秒）を入れる。カンマで複数（例：4,9）
 # 縦向きのスマホ動画（回転の情報つき）も、正しい向き（1080×1920）で書き出す。
+# 口と音がずれないように、区間の切れ目は1コマ（1/30秒）単位にそろえ、映像と音の長さをぴったり同じにする。
 import sys, subprocess, json
 import numpy as np
 args = sys.argv[1:]
@@ -11,6 +13,10 @@ def opt(name, default):
         i = args.index(name); v = float(args[i+1]); del args[i:i+2]; return v
     return default
 PAUSE, EDGE = opt('--pause', 0.6), opt('--edge', 0.15)
+SWIPE = []
+if '--swipe' in args:
+    i = args.index('--swipe'); SWIPE = [int(v) for v in args[i+1].split(',')]; del args[i:i+2]
+FPS, SW = 30, 0.5
 out, clips = args[0], args[1:]
 SR = 16000
 
@@ -47,19 +53,43 @@ for ci, c in enumerate(clips):
 # 区間を1つずつ書き出してからつなげる（全部を1回で処理するとメモリが足りなくなった）
 import os, tempfile
 tmp = tempfile.mkdtemp(dir=os.path.dirname(os.path.abspath(out)))
-lst = []
+snap = lambda x: round(x * FPS) / FPS          # 1コマ単位にそろえる
+def render(src, a, b, seg):
+    n = round((b - a) * FPS)                    # コマ数。音はちょうどその長さ（1コマ＝1600サンプル）
+    f = (f"[0:v]trim=start={a:.4f},setpts=PTS-STARTPTS,fps={FPS},scale=1080:1920,setsar=1,trim=end_frame={n}[v];"
+         f"[0:a]atrim=start={a:.4f},asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=end_sample={n*1600}[a]")
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-filter_complex', f, '-map', '[v]', '-map', '[a]',
+                    '-c:v', 'libx264', '-crf', '16', '-preset', 'medium', '-pix_fmt', 'yuv420p',
+                    '-c:a', 'pcm_s16le', '-ac', '2', seg], check=True)
+    return n / FPS
+def swipe(prev_seg, next_seg, seg):
+    # 前の区間の最後のコマと、次の区間の最初のコマを止めたまま、0.5秒で左へスライドさせる（音は無音）
+    n = round(SW * FPS)
+    f = (f"[0:v]reverse,trim=end_frame=1,setpts=PTS-STARTPTS,loop={n}:1:0,fps={FPS}[a];"
+         f"[1:v]trim=end_frame=1,setpts=PTS-STARTPTS,loop={n}:1:0,fps={FPS}[b];"
+         f"[a][b]xfade=transition=slideleft:duration={SW}:offset=0,trim=end_frame={n},format=yuv420p[v];"
+         f"anullsrc=r=48000:cl=stereo,atrim=end_sample={n*1600}[s]")
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', prev_seg, '-i', next_seg, '-filter_complex', f,
+                    '-map', '[v]', '-map', '[s]', '-c:v', 'libx264', '-crf', '16', '-preset', 'medium',
+                    '-c:a', 'pcm_s16le', seg], check=True)
+lst, t0, swipes, prev_ci = [], 0.0, [], None
+pending = None
 for i, (ci, a, b) in enumerate(keep):
     seg = f"{tmp}/{i:03d}.mkv"
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{a:.3f}', '-i', clips[ci], '-t', f'{b - a:.3f}',
-                    '-vf', 'scale=1080:1920,setsar=1,fps=30', '-c:v', 'libx264', '-crf', '16', '-preset', 'medium',
-                    '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', seg], check=True)
-    lst.append(seg)
+    d = render(clips[ci], snap(a), snap(b), seg)
+    if pending is not None:                     # 前のクリップのあとにスワイプを入れる
+        sw = f"{tmp}/{i:03d}_swipe.mkv"; swipe(pending, seg, sw)
+        lst.append(sw); swipes.append((round(t0, 3), round(t0 + SW, 3))); t0 += SW; pending = None
+    lst.append(seg); t0 += d
+    last_of_clip = (i + 1 == len(keep)) or keep[i+1][0] != ci
+    if last_of_clip and (ci + 1) in SWIPE and i + 1 < len(keep): pending = seg
 with open(f"{tmp}/list.txt", 'w') as fh:
     for s in lst: fh.write(f"file '{s}'\n")
 subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', f"{tmp}/list.txt",
                 '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], check=True)
 for s in lst: os.remove(s)
 os.remove(f"{tmp}/list.txt"); os.rmdir(tmp)
+for a2, b2 in swipes: print(f"左スワイプ: {a2:.3f}〜{b2:.3f}秒（build.py の --blank に使う）")
 tot = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out],
                            capture_output=True, text=True).stdout)
 print(f"つなげた長さ: {tot:.1f}秒")
