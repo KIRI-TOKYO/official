@@ -1,4 +1,4 @@
-# 使い方: python3 build.py 台本.txt 文字起こし.json[,追加.json] 出力フォルダ [再生速度=1.1] [--audio 動画.mp4] [--gap 秒]
+# 使い方: python3 build.py 台本.txt 文字起こし.json[,追加.json] 出力フォルダ [再生速度=1.1] [--audio 動画.mp4] [--blank 開始-終わり,...] [--gap 秒]
 #   再生速度：CapCutで動画全体を速くする倍率。字幕の時間をそれに合わせて縮める
 #   --audio：元の動画を渡すと、テロップの出始めを実際に声が出た瞬間に合わせる（おすすめ）
 #   --gap：次のテロップまでこの秒数より短ければ、消さずに出したままにする（ショートは1秒、横動画は3秒）
@@ -6,6 +6,10 @@
 import json, re, sys, difflib, os, subprocess
 args = sys.argv[1:]
 AUDIO = None
+# --blank 14.3-14.8,50-51 ：トランジションなど、テロップを出さない時間（元の動画の時間）
+BLANKS = []
+if '--blank' in args:
+    k = args.index('--blank'); BLANKS = [tuple(map(float, r.split('-'))) for r in args[k+1].split(',')]; del args[k:k+2]
 if '--audio' in args:
     k = args.index('--audio'); AUDIO = args[k+1]; del args[k:k+2]
 GAP = 1.0
@@ -204,6 +208,14 @@ for k in caps:
         if GAP <= 1.0 and lack > 0 and prev and abs(prev['e'] - cur['s']) < 0.01:
             take = min(lack, 0.1, max(0, prev['e'] - prev['s'] - 1.0))
             cur['s'] -= take; prev['e'] = cur['s']
+
+# トランジションの間はテロップを出さない（重なる前に消し、終わってから出す）
+for k in caps:
+    for c in caps[k]:
+        for a, b in BLANKS:
+            if c['s'] < b and c['e'] > a:
+                if c['s'] < a: c['e'] = a
+                else: c['s'] = b
 
 # 文字起こしの時間は実際の声より少し早く出るので、全体を遅らせる（依頼者の確認で0.1秒）
 DELAY = 0.1
