@@ -1,12 +1,16 @@
 # 仕上がり確認用のプレビュー動画、またはCapCutに乗せるだけの「テロップ動画」を作る
 # 使い方: python3 preview.py caps.json 動画.mp4 出力.mp4 [--compare]
 #   --compare: 左に元動画、右にぼかした動画＋テロップ（テロップ入りの完成動画と比べるとき）
+# 焼き付け: python3 preview.py caps.json 動画.mp4 出力.mp4 --size 1080x1920 --only A,CY,CK --hq
 # テロップ動画: python3 preview.py caps.json - 出力.mov --overlay [--size 1080x1920] [--green|--prores]
 #   背景が透明な動画（QuickTime Animation、軽い）。--prores ならProRes 4444（重い）。--green なら緑の背景のMP4（CapCutのクロマキーで消す用）
 import json, sys, os, subprocess
 from PIL import Image, ImageDraw, ImageFont
 caps = json.load(open(sys.argv[1])); video, out = sys.argv[2], sys.argv[3]
 compare = '--compare' in sys.argv
+# --only A,CY,CK ：この種類のテロップだけを描く（例：通常と胸元のテロップだけ動画に焼き付けて、キーワードはCapCutで入れる）
+ONLY = set(sys.argv[sys.argv.index('--only') + 1].split(',')) if '--only' in sys.argv else None
+HQ = '--hq' in sys.argv          # 焼き付けた完成用の動画を高画質で書き出す
 overlay = '--overlay' in sys.argv
 green = '--green' in sys.argv
 size = sys.argv[sys.argv.index('--size') + 1] if '--size' in sys.argv else '720x1280'
@@ -59,7 +63,7 @@ def draw_cap(img, kind, lines):
             x += bw
         y += rh + gap
 tmp = os.path.dirname(out) + '/frames2'; os.makedirs(tmp, exist_ok=True)
-allc = [(k, c) for k in caps for c in caps[k]]
+allc = [(k, c) for k in caps for c in caps[k] if ONLY is None or k in ONLY]
 cuts = sorted({0.0} | {round(c['s'],3) for _,c in allc} | {round(c['e'],3) for _,c in allc})
 lst = []
 for i, t0 in enumerate(cuts):
@@ -86,4 +90,5 @@ fc = "[1:v]format=rgba[o];[0:v][o]overlay=0:0:shortest=1[v]" if not compare else
       f"[a]drawtext=fontfile={font}:text='お手本':x=20:y=20:fontsize=36:fontcolor=white:box=1:boxcolor=black@0.6[l];"
       f"[l][r]hstack[v]")
 subprocess.run(['ffmpeg','-v','error','-y','-i',video,'-f','concat','-safe','0','-i',f'{tmp}/list.txt',
-  '-filter_complex',fc,'-map','[v]','-map','0:a','-c:v','libx264','-crf','28','-preset','veryfast','-c:a','copy',out], check=True)
+  '-filter_complex',fc,'-map','[v]','-map','0:a','-c:v','libx264','-crf','18' if HQ else '28','-preset','medium' if HQ else 'veryfast',
+  '-pix_fmt','yuv420p','-c:a','copy','-movflags','+faststart',out], check=True)

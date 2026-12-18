@@ -218,7 +218,7 @@ for k in caps:
                 else: c['s'] = b
 
 # 文字起こしの時間は実際の声より少し早く出るので、全体を遅らせる（依頼者の確認で0.1秒）
-DELAY = 0.1
+DELAY = 0.0   # 以前は0.1秒遅らせていたが、依頼者の希望で0.1秒早くした（強制アラインメントで時間が正確になったため）
 for k in caps:
     for c in caps[k]: c['s'] = c['s'] / SPEED + DELAY; c['e'] = c['e'] / SPEED + DELAY
 

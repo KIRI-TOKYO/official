@@ -3,6 +3,7 @@
 # 早すぎ・遅すぎの両方を出す。話の途中で区切ったテロップは音だけでは判断できないので、こちらで確認する
 import sys, json
 caps, chunks = json.load(open(sys.argv[1])), json.load(open(sys.argv[2]))
+DELAY = 0.0   # build.py の DELAY と同じにする
 SPEED = float(sys.argv[3]) if len(sys.argv) > 3 else 1.1
 LIM = float(sys.argv[4]) if len(sys.argv) > 4 else 0.25
 SKIP = set('、。，,.!?！？ 　「」ー〜~＝=/:：・\n…')
@@ -15,7 +16,7 @@ txt = ''.join(x for x, _ in chars)
 allc = sorted((c['s'], k, c['text']) for k in caps for c in caps[k])
 bad = []
 for s, k, t in allc:
-    raw = (s - 0.1) * SPEED                      # 0.1秒の遅らせと速度を戻した、元の動画での時間
+    raw = (s - DELAY) * SPEED                      # 遅らせた分と速度を戻した、元の動画での時間
     key = ''.join(ch for ch in t if ch not in SKIP)[:3]
     hits = [chars[i][1] for i in range(len(chars)) if txt.startswith(key, i) and abs(chars[i][1] - raw) < 3]
     if not hits: continue
