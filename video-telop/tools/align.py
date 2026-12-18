@@ -31,6 +31,7 @@ for raw in open(script, encoding='utf-8'):
     raw = raw.rstrip('\n')
     if not raw.strip(): continue
     kind, _, body = raw.partition(' ')
+    kind = kind.split(':', 1)[0]
     if kind in ('B+', 'B-') or not body: continue
     if re.search(r'\s@[\d.]+(-[\d.]+)?$', body): continue      # 時間を台本で指定した行（話した言葉と違う文など）は合わせない
     body = re.sub(r'\s@[\d.]+(-[\d.]+)?$', '', body)

@@ -96,13 +96,16 @@ for raw in open(script, encoding='utf-8'):
     raw = raw.rstrip('\n')
     if not raw.strip(): continue
     kind, _, body = raw.partition(' ')
+    # ドラマのせりふは「R:怒り せりふ」のように感情を書ける（drama_overlay.py が色と動きを付ける）
+    emo = None
+    if ':' in kind: kind, emo = kind.split(':', 1)
     # 行の最後に「 @73.9」と書くと、その秒（元の動画の時間）から出す（ため息など、文字起こしと合わない声用）
     # 「 @591.4-595.9」と書くと、声の終わりも指定できる（話した内容と違う文を出すとき用）
     m = re.search(r'\s@(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?$', body)
     at = float(m.group(1)) if m else None
     until = float(m.group(2)) if m and m.group(2) else None
     if m: body = body[:m.start()]
-    items.append({'kind': kind, 'lines': parse(body) if body else [], 'body': body, 'at': at, 'until': until})
+    items.append({'kind': kind, 'lines': parse(body) if body else [], 'body': body, 'at': at, 'until': until, 'emo': emo})
     items[-1]['text'] = plain(items[-1]['lines'])
 
 # 音声に対応する行（A, C*, D, -）だけ時間合わせ
@@ -185,7 +188,7 @@ for i, it in enumerate(items):
                 for c in ('CY', 'CK'):
                     if caps[c] and caps[c][-1]['e'] > it['s']: caps[c][-1]['e'] = it['s']
             caps[k].append({'s': it['s'], 'e': it['end'], 'lines': it['lines'], 'text': it['text'],
-                            'voice_e': it['e']})   # 声の終わり（元の時間。確認用）
+                            'voice_e': it['e'], 'emo': it.get('emo')})   # 声の終わり（元の時間。確認用）
 
 # 短すぎて読めないテロップ（「じゃあ」など）は0.5秒は出す。
 # 声より早く出すのはよくないので、まず次のテロップの出始めを最大0.3秒遅らせ、
