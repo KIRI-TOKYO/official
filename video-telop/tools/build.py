@@ -249,16 +249,56 @@ def pad_for(s):
     halves = round(em * 2)
     return '\u3000' * (halves // 2) + ' ' * (halves % 2)
 
+# 横に長いテロップは2行にする（依頼者の希望）。キーワードは「＝」のあとで、ほかは助詞などの区切りで、なるべく真ん中で切る
+MAXW = {'B': 16, 'A': 24, 'CY': 24, 'CK': 24, 'D': 24}      # 半角1・全角2で数えた幅（全角8文字・12文字）
+BREAK = set('はがをにでともへやの、。」）？！ね')
+def split_line(line, kind):
+    toks = []                                   # 1文字ずつ（ふりがな付きの言葉はまとめて1つ）
+    for b, r, col in line:
+        if r: toks.append((b, r, col))
+        else: toks += [(ch, None, col) for ch in b]
+    total = W(''.join(x[0] for x in toks)); best = None
+    for i in range(2, len(toks) - 1):
+        prev, nxt = toks[i-1], toks[i]
+        ok = (prev[0] == '＝') if kind == 'B' and any(x[0] == '＝' for x in toks) else \
+             (prev[0][-1] in BREAK or prev[2] != nxt[2] or prev[1] is not None)
+        head = ''.join(x[0] for x in toks[:i]); tail = ''.join(x[0] for x in toks[i:])
+        if head.endswith('という'): ok = True                          # 「〜という／言葉」は切ってよい
+        if tail.startswith(('いう', 'す', 'した', 'しょう', 'ない')): ok = False   # 「と／いう」「で／す」などは切らない
+        if not ok or nxt[0] in '、。」）？！ー': continue
+        left = W(''.join(x[0] for x in toks[:i]))
+        score = abs(left - total / 2)
+        if best is None or score < best[0]: best = (score, i)
+    if best is None: return [line]
+    def merge(ts):
+        out = []
+        for b, r, col in ts:
+            if out and r is None and out[-1][1] is None and out[-1][2] == col: out[-1] = (out[-1][0] + b, None, col)
+            else: out.append((b, r, col))
+        return out
+    return [merge(toks[:best[1]]), merge(toks[best[1]:])]
+for k in caps:
+    if k not in MAXW: continue
+    for c in caps[k]:
+        if len(c['lines']) == 1 and W(c['text']) > MAXW[k]:
+            c['lines'] = split_line(c['lines'][0], k)
+            c['text'] = '\n'.join(''.join(b for b, _, _ in l) for l in c['lines'])
+
 # 「加減＝」→「加減＝レベル」のように、あとから言葉が足されるキーワードは、
 # 先に出す方の後ろに、足される言葉と同じ幅の空白を入れておく（CapCutで中央ぞろえの文字が横にずれないように。依頼者の希望）
+# 足される言葉が2行目に入るときは、先に出す方に空白だけの2行目を入れて、高さをそろえる
 for k in ('B',):
     lst = caps[k]
     for cur, nxt in zip(lst, lst[1:]):
-        if '\n' in cur['text'] or '\n' in nxt['text']: continue
-        if abs(nxt['s'] - cur['e']) > 0.6 or not nxt['text'].startswith(cur['text']) or nxt['text'] == cur['text']: continue
-        pad = pad_for(nxt['text'][len(cur['text']):])
-        cur['lines'][-1] = cur['lines'][-1] + [(pad, None, None)]
-        cur['text'] += pad
+        if abs(nxt['s'] - cur['e']) > 0.6 or '\n' in cur['text']: continue
+        nl = nxt['text'].split('\n')
+        if len(nl) == 2 and nl[0] == cur['text']:
+            cur['lines'].append([('\u3000', None, None)]); cur['text'] += '\n\u3000'
+        elif len(nl) == 1 and nxt['text'].startswith(cur['text']) and nxt['text'] != cur['text']:
+            pad = pad_for(nxt['text'][len(cur['text']):])
+            cur['lines'][-1] = cur['lines'][-1] + [(pad, None, None)]
+            cur['text'] += pad
+
 def ruby_row(line):   # 全角スペースで位置合わせ（1マス＝ふりがな1文字＝本文の半分）
     total = sum(W(b) for b,_,_ in line); pos = 0; placed = []
     for b, r, _ in line:
