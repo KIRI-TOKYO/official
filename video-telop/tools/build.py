@@ -236,6 +236,29 @@ def write_srt(path, entries):
         for n, (s, e, t) in enumerate(entries, 1): f.write(f"{n}\n{ts(s)} --> {ts(e)}\n{t}\n\n")
 
 W = lambda s: sum(1 if ord(c) < 0x2000 else 2 for c in s)   # 半角は1マス、全角は2マス
+
+# キーワードのフォント（コーポレート・ロゴ）はかなが漢字より細いので、文字の実際の幅で空白の数を決める
+# （全角スペース＝1文字分、半角スペース＝0.5文字分の組み合わせ。誤差は0.25文字分以内）
+def pad_for(s):
+    try:
+        from PIL import ImageFont
+        f = ImageFont.truetype(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'fonts', 'Corporate-Logo-Bold-ver3.otf'), 100)
+        em = f.getlength(s) / f.getlength('\u3000')
+    except Exception:
+        em = W(s) / 2
+    halves = round(em * 2)
+    return '\u3000' * (halves // 2) + ' ' * (halves % 2)
+
+# 「加減＝」→「加減＝レベル」のように、あとから言葉が足されるキーワードは、
+# 先に出す方の後ろに、足される言葉と同じ幅の空白を入れておく（CapCutで中央ぞろえの文字が横にずれないように。依頼者の希望）
+for k in ('B',):
+    lst = caps[k]
+    for cur, nxt in zip(lst, lst[1:]):
+        if '\n' in cur['text'] or '\n' in nxt['text']: continue
+        if abs(nxt['s'] - cur['e']) > 0.6 or not nxt['text'].startswith(cur['text']) or nxt['text'] == cur['text']: continue
+        pad = pad_for(nxt['text'][len(cur['text']):])
+        cur['lines'][-1] = cur['lines'][-1] + [(pad, None, None)]
+        cur['text'] += pad
 def ruby_row(line):   # 全角スペースで位置合わせ（1マス＝ふりがな1文字＝本文の半分）
     total = sum(W(b) for b,_,_ in line); pos = 0; placed = []
     for b, r, _ in line:
