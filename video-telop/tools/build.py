@@ -158,7 +158,7 @@ for i in speech:
     it['end'] = n if (n is not None and n - it['e'] < GAP) else voice_end(it['e'], n) + 0.3
 
 # キーワード(B)の期間と、胸元(C)の積み重ね
-caps = {'A': [], 'B': [], 'CY': [], 'CK': [], 'D': [], 'H': [], 'S': []}
+caps = {'A': [], 'R': [], 'B': [], 'CY': [], 'CK': [], 'D': [], 'H': [], 'S': []}   # R＝ドラマ（演技）のせりふ。見た目はAと同じ
 b_open = None; c_stack = None
 for i, it in enumerate(items):
     k = it['kind']
@@ -250,7 +250,7 @@ def pad_for(s):
     return '\u3000' * (halves // 2) + ' ' * (halves % 2)
 
 # 横に長いテロップは2行にする（依頼者の希望）。キーワードは「＝」のあとで、ほかは助詞などの区切りで、なるべく真ん中で切る
-MAXW = {'B': 16, 'A': 24, 'CY': 24, 'CK': 24, 'D': 24}      # 半角1・全角2で数えた幅（全角8文字・12文字）
+MAXW = {'B': 16, 'A': 24, 'R': 24, 'CY': 24, 'CK': 24, 'D': 24}      # 半角1・全角2で数えた幅（全角8文字・12文字）
 BREAK = set('はがをにでともへやの、。」）？！ね')
 def split_line(line, kind):
     toks = []                                   # 1文字ずつ（ふりがな付きの言葉はまとめて1つ）
@@ -312,12 +312,12 @@ def ruby_text(lines):
     if not any(r for l in lines for _,r,_ in l): return None
     return '\n'.join(ruby_row(l) for l in lines)
 
-names = {'A': 'A_上_通常', 'B': 'B_上_キーワード', 'CY': 'C_胸元_黄色', 'CK': 'C_胸元_黒', 'D': 'D_締め',
+names = {'A': 'A_上_通常', 'R': 'R_ドラマ', 'B': 'B_上_キーワード', 'CY': 'C_胸元_黄色', 'CK': 'C_胸元_黒', 'D': 'D_締め',
          'H': '本人_下_オレンジ', 'S': 'スタッフ_下_水色'}   # H・Sは横動画用
 for k, nm in names.items():
     write_srt(f"{outdir}/{nm}.srt", [(c['s'], c['e'], c['text']) for c in caps[k]])
 # ふりがな（全角スペースで位置合わせ。CapCutでずれたら依頼者が調整する。手直しメモにも一覧を書く）
-for k, nm in (('A', 'ふりがな_A_上'), ('B', 'ふりがな_B_キーワード')):
+for k, nm in (('A', 'ふりがな_A_上'), ('R', 'ふりがな_R_ドラマ'), ('B', 'ふりがな_B_キーワード')):
     write_srt(f"{outdir}/{nm}.srt", [(c['s'], c['e'], r) for c in caps[k] if (r := ruby_text(c['lines']))])
 cc = sorted(caps['CY'] + caps['CK'], key=lambda c: c['s'])
 write_srt(f"{outdir}/ふりがな_C_胸元.srt", [(c['s'], c['e'], r) for c in cc if (r := ruby_text(c['lines']))])
