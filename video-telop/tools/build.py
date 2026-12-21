@@ -264,10 +264,13 @@ def split_line(line, kind):
     for i in range(2, len(toks) - 1):
         prev, nxt = toks[i-1], toks[i]
         ok = (prev[0] == '＝') if kind == 'B' and any(x[0] == '＝' for x in toks) else \
-             (prev[0][-1] in BREAK or prev[2] != nxt[2] or prev[1] is not None)
+             (prev[0][-1] in BREAK or prev[2] != nxt[2])
+        if prev[2] and prev[2] == nxt[2]: ok = False                  # 赤・黄色の言葉の途中では切らない（「私もと／りあえず」になった）
         head = ''.join(x[0] for x in toks[:i]); tail = ''.join(x[0] for x in toks[i:])
-        if head.endswith('という'): ok = True                          # 「〜という／言葉」は切ってよい
+        if head.endswith(('という', 'なら')): ok = True                          # 「〜という／言葉」は切ってよい
         if tail.startswith(('いう', 'す', 'した', 'しょう', 'ない')): ok = False   # 「と／いう」「で／す」などは切らない
+        if head.endswith(('この', 'その', 'あの', 'どの')): ok = False   # 「この／お酒」は切らない
+        if tail.startswith(('が', 'も', 'を', 'なら')): ok = False   # 助詞は前の言葉につける（「こと／ができません」「お酒／なら」になった）
         if not ok or nxt[0] in '、。」）？！ー': continue
         left = W(''.join(x[0] for x in toks[:i]))
         score = abs(left - total / 2)
