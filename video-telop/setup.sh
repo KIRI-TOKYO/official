@@ -16,7 +16,7 @@ if [ ! -f fonts/Corporate-Logo-Bold-ver3.otf ]; then
   rm -f fonts/cl.zip
 fi
 # 背景の入れかえ（tools/bgswap.py）用：MediaPipe と人物セグメンテーションのモデル
-pip install -q mediapipe 2>/dev/null
+pip install -q mediapipe "rembg[cpu]" 2>/dev/null
 command -v apt-get >/dev/null && (apt-get install -y -q libegl1 libgles2 >/dev/null 2>&1 || true)
 mkdir -p models
 [ -f models/selfie_multiclass.tflite ] || curl -sSL -o models/selfie_multiclass.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
