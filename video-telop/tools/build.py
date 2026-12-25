@@ -268,9 +268,9 @@ def split_line(line, kind):
         if prev[2] and prev[2] == nxt[2]: ok = False                  # 赤・黄色の言葉の途中では切らない（「私もと／りあえず」になった）
         head = ''.join(x[0] for x in toks[:i]); tail = ''.join(x[0] for x in toks[i:])
         if head.endswith(('という', 'なら')): ok = True                          # 「〜という／言葉」は切ってよい
-        if tail.startswith(('いう', 'す', 'した', 'しょう', 'ない')): ok = False   # 「と／いう」「で／す」などは切らない
+        if tail.startswith(('いう', 'う', 'す', 'です', 'した', 'しょう', 'ない')): ok = False   # 「と／いう」「で／す」などは切らない
         if head.endswith(('この', 'その', 'あの', 'どの')): ok = False   # 「この／お酒」は切らない
-        if tail.startswith(('が', 'も', 'を', 'なら')): ok = False   # 助詞は前の言葉につける（「こと／ができません」「お酒／なら」になった）
+        if tail.startswith(('が', 'を', 'なら')) or (tail.startswith('も') and not tail.startswith('もう')): ok = False   # 助詞は前の言葉につける（「こと／ができません」「お酒／なら」になった）
         if not ok or nxt[0] in '、。」）？！ー': continue
         left = W(''.join(x[0] for x in toks[:i]))
         score = abs(left - total / 2)

@@ -4,6 +4,7 @@
 #   --pause: 話の途中の間がこれより長ければ、この長さまで詰める（秒）
 #   --swipe 4 : 4本目のクリップのあとに左スワイプ（0.5秒）を入れる。カンマで複数（例：4,9）
 #   --cut 6:15.22-17.20 : 6本目のクリップの15.22〜17.20秒を切る（言い直しや、いらない言葉を消す）。カンマで複数
+#   --keep 2:0-4.3 : 2本目のクリップの0〜4.3秒は、声がなくても残す（お茶を飲むなどの演技）。カンマで複数
 # 縦向きのスマホ動画（回転の情報つき）も、正しい向き（1080×1920）で書き出す。
 # 口と音がずれないように、区間の切れ目は1コマ（1/30秒）単位にそろえ、映像と音の長さをぴったり同じにする。
 import sys, subprocess, json
@@ -19,6 +20,12 @@ if '--cut' in args:
     i = args.index('--cut')
     for r in args[i+1].split(','):
         n, rng = r.split(':'); a0, b0 = map(float, rng.split('-')); CUTS.append((int(n) - 1, a0, b0))
+    del args[i:i+2]
+KEEPS = []
+if '--keep' in args:
+    i = args.index('--keep')
+    for r in args[i+1].split(','):
+        n, rng = r.split(':'); a0, b0 = map(float, rng.split('-')); KEEPS.append((int(n) - 1, a0, b0))
     del args[i:i+2]
 SWIPE = []
 if '--swipe' in args:
@@ -54,6 +61,14 @@ for ci, c in enumerate(clips):
         if gap > PAUSE: segs[-1][1] += PAUSE / 2; segs.append([a - PAUSE / 2, b])   # 長い間は PAUSE 秒に詰める
         else: segs[-1][1] = b
     segs[-1][1] = min(dur, segs[-1][1] + EDGE)
+    for c0, a0, b0 in KEEPS:                    # 声がなくても残す区間（演技など）を足して、重なる区間をまとめる
+        if c0 != ci: continue
+        segs = sorted(segs + [[a0, min(b0, dur)]])
+        merged = [segs[0]]
+        for a, b in segs[1:]:
+            if a <= merged[-1][1]: merged[-1][1] = max(merged[-1][1], b)
+            else: merged.append([a, b])
+        segs = merged
     for c0, a0, b0 in CUTS:                     # 指定された区間を切る
         if c0 != ci: continue
         new = []
