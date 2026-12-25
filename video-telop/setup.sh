@@ -20,4 +20,6 @@ pip install -q mediapipe "rembg[cpu]" 2>/dev/null
 command -v apt-get >/dev/null && (apt-get install -y -q libegl1 libgles2 >/dev/null 2>&1 || true)
 mkdir -p models
 [ -f models/selfie_multiclass.tflite ] || curl -sSL -o models/selfie_multiclass.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
+# 通常のテロップのフォント：BIZ UDPゴシック（「そ」が教科書と同じ形。依頼者の希望）
+for w in Bold Regular; do [ -f fonts/BIZUDPGothic-$w.ttf ] || curl -sSL -o fonts/BIZUDPGothic-$w.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/bizudpgothic/BIZUDPGothic-$w.ttf; done
 echo "準備OK"

@@ -19,6 +19,9 @@ K = W / 720                                  # 見た目は720×1280で決めて
 FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'fonts')
 BOLD, BLACK = f'{FONTS}/ZenMaruGothic-Bold.ttf', f'{FONTS}/ZenMaruGothic-Black.ttf'
 THIN = f'{FONTS}/ZenMaruGothic-Regular.ttf'   # ふりがなは細字（太いとつぶれて読みにくい）
+# 依頼者の希望で BIZ UDPゴシック に変更（「そ」「さ」「き」が教科書と同じ形。ゼンマルは「そ」がつながっている）。--zenmaru で元のフォント
+if os.path.exists(f'{FONTS}/BIZUDPGothic-Bold.ttf') and '--zenmaru' not in sys.argv:
+    BOLD = BLACK = f'{FONTS}/BIZUDPGothic-Bold.ttf'; THIN = f'{FONTS}/BIZUDPGothic-Regular.ttf'
 KW = f'{FONTS}/Corporate-Logo-Bold-ver3.otf'  # キーワード（赤い大きな字）とそのふりがなは、コーポレート・ロゴ（依頼者の指定）
 if not os.path.exists(KW): KW = BLACK
 F = lambda p, s: ImageFont.truetype(p, s)
@@ -59,7 +62,9 @@ def draw_cap(img, kind, lines):
                 red = fc == RED   # 赤い文字のふりがなは太字のまま、それ以外は細字
                 rf = rbold if red else rfont
                 rw = d.textlength(r, font=rf)
-                d.text((x+(bw-rw)/2, ty-rs-4*K), r, font=rf, fill=fc if kind != 'CY' else (20,20,20),
+                # ふりがなは親文字のすぐ上に置く（依頼者の希望：もう少し文字に近づける）。字の上端とふりがなの下端のすき間を2px（720幅で）にする
+                ry = ty + font.getbbox('漢')[1] - rf.getbbox('あ')[3] - 2*K
+                d.text((x+(bw-rw)/2, ry), r, font=rf, fill=fc if kind != 'CY' else (20,20,20),
                        stroke_width=(round(3*K) if red and fsw else round(2*K) if fsw else 0), stroke_fill=fsc if kind != 'CY' else None)
             x += bw
         y += rh + gap
