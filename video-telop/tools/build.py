@@ -301,7 +301,8 @@ for k in ('B',):
         nl = nxt['text'].split('\n')
         if len(nl) == 2 and nl[0] == cur['text']:
             cur['lines'].append([('\u3000', None, None)]); cur['text'] += '\n\u3000'
-        elif len(nl) == 1 and nxt['text'].startswith(cur['text']) and nxt['text'] != cur['text']:
+        # 足されるのが「＝」だけのとき（「結構です」→「結構です＝」）は別のキーワードなので、空白を入れない（真ん中からずれた）
+        elif len(nl) == 1 and nxt['text'].startswith(cur['text']) and nxt['text'][len(cur['text']):] not in ('', '＝'):
             pad = pad_for(nxt['text'][len(cur['text']):])
             cur['lines'][-1] = cur['lines'][-1] + [(pad, None, None)]
             cur['text'] += pad
