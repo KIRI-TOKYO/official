@@ -143,7 +143,8 @@ for k, it in enumerate(sp):
 
 def next_speech_start(i):
     for j in range(i+1, len(items)):
-        if 's' in items[j] and items[j]['kind'] not in ('B+','B-'): return items[j]['s']
+        # 同時に出すテロップ（上の文と、胸元の「例：〜」など）は、前のテロップを消すきっかけにしない
+        if 's' in items[j] and items[j]['kind'] not in ('B+','B-') and items[j]['s'] > items[i]['s'] + 0.01: return items[j]['s']
     return None
 
 # 文字起こしの言葉の終わりより実際の声が長く続いていたら、声が終わる所まで延ばす（「ありがとうございます」が一瞬で消えた）
