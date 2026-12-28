@@ -3,6 +3,10 @@
 import sys, subprocess, numpy as np
 from PIL import Image
 from rembg import remove, new_session
+# --wallfix : 「壁の色ではない所」もマスクに足す（動いてぼけた手やガラスのコップが透けるのを防ぐ。白い壁の撮影向け）
+#             このとき、コマどうしを混ぜない（混ぜると速く動く手が透けた）
+WALLFIX = '--wallfix' in sys.argv
+if WALLFIX: sys.argv.remove('--wallfix'); sys.path.insert(0, __import__('os').path.dirname(__file__)); from wallfix import wall_fill
 inp, out, ss, dur = sys.argv[1:5]; W, H = 1080, 1920; segs = []
 for a in sys.argv[5:]:
     r, bg = a.split(':', 1); s, e = map(float, r.split('-'))
@@ -22,7 +26,8 @@ while True:
     if bg is None: o = fr
     else:
         m = np.asarray(remove(Image.fromarray(fr), session=sess, only_mask=True), np.float32) / 255
-        if prev is not None: m = 0.75 * m + 0.25 * prev      # ちらつきを少しおさえる
+        if WALLFIX: m = wall_fill(fr.astype(np.float32), m)
+        elif prev is not None: m = 0.75 * m + 0.25 * prev      # ちらつきを少しおさえる
         prev = m; a3 = m[..., None]
         o = (fr * a3 + bg * (1 - a3)).astype(np.uint8)
     wr.stdin.write(o.tobytes()); i += 1
