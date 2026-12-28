@@ -3,5 +3,7 @@
 python3 tools/assemble.py つなげた動画.mp4 c19 c02 c03 c04 c05 c06 c07 c08 c19 c10 --keep 4:3.0-3.29,6:12.5-13.17,8:16.5-17.11 --cut 1:0-2.4,2:0-3.6,9:0-2.4
 # 最後に2秒の静止画（音なし）：ffmpeg -vf tpad=stop_mode=clone:stop_duration=2 -af apad=pad_dur=2
 # テロップ：トランジションの0.5秒にはテロップを出さない（声の終わりより前に消えないよう、トランジションの始まりで消す）
-python3 tools/build.py 台本.txt align.json 出力 1.0 --audio つなげた動画.mp4 --blank 34.72-35.02,63.01-63.31
+python3 tools/build.py 台本.txt align.json 出力 1.0 --audio つなげた動画.mp4 --blank 34.72-35.02,62.51-62.81
 # SRTにする行（焼き付けない）：つかみ「結構ですは」「意味が2つあります」、文型「N＋は／で／でも結構です」「V＋て形」「〜ても結構です」
+# 0:45の無音を0.5秒カット（静止2秒を足した後の動画で 44.0〜44.5秒＝1320〜1334コマ目を削除）。台本の@時刻と align.json はそれ以降を-0.5秒ずらし済み
+# ffmpeg -vf "select='not(between(n,1320,1334))',setpts=N/30/TB" -af "aselect='not(between(t,44.0,44.5))',asetpts=N/SR/TB"
