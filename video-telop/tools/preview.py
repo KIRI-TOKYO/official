@@ -72,8 +72,11 @@ tmp = os.path.dirname(out) + '/frames2'; os.makedirs(tmp, exist_ok=True)
 allc = [(k, c) for k in caps for c in caps[k] if ONLY is None or k in ONLY]
 cuts = sorted({0.0} | {round(c['s'],3) for _,c in allc} | {round(c['e'],3) for _,c in allc})
 lst = []
+# 最後のテロップが消えた後も、動画の終わりまで続ける（短いと動画の最後が切れる）
+try: vdur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', video], capture_output=True, text=True).stdout)
+except ValueError: vdur = 0
 for i, t0 in enumerate(cuts):
-    t1 = cuts[i+1] if i+1 < len(cuts) else t0 + 5
+    t1 = cuts[i+1] if i+1 < len(cuts) else max(t0 + 5, vdur + 1)
     img = Image.new('RGBA', (W, H), (0,177,64,255) if green else (0,0,0,0))
     for k, c in allc:
         if c['s'] <= t0 + 0.001 and c['e'] > t0 + 0.001: draw_cap(img, k, c['lines'])
